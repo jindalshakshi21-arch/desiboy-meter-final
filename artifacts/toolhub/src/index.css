@@ -68,7 +68,7 @@
   max-width: 480px;
   margin: 0 auto;
   min-height: 100dvh;
-  background: white;
+  background-color: white;
   position: relative;
   overflow-x: hidden;
 }
