@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useParams, useLocation } from "wouter";
-import { ChevronLeft, ChevronRight, RotateCcw, Save, CheckCircle, Download, Share2, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, RotateCcw, Save, CheckCircle, Download, Share2, Loader2, MessageCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useReadings } from "@/context/ReadingsContext";
 import html2canvas from "html2canvas";
@@ -115,6 +115,7 @@ export default function MeterReading() {
   const [showKwhUnit, setShowKwhUnit] = useState(false);
   const [showMdUnit, setShowMdUnit] = useState(false);
   const [savingImg, setSavingImg] = useState(false);
+  const [whatsappSharing, setWhatsappSharing] = useState(false);
 
   const touchRef = useRef<TouchState | null>(null);
   const imgContainerRef = useRef<HTMLDivElement>(null);
@@ -268,6 +269,47 @@ export default function MeterReading() {
     setSavingImg(false);
   };
 
+  const handleWhatsAppShare = async () => {
+    setWhatsappSharing(true);
+    try {
+      const today = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+      const kwhLine = kwhReading ? `📊 kWh Reading: *${kwhReading}${showKwhUnit ? " kWh" : ""}*` : "";
+      const mdLine = mdReading ? `⚡ MD Reading: *${mdReading}${showMdUnit ? " kW" : ""}*` : "";
+      const textMsg = `🇮🇳 *DESIBOY Meter Reading*\n\n🏭 Vendor: *${vendor}*\n📅 Date: ${today}\n${kwhLine}${kwhLine && mdLine ? "\n" : ""}${mdLine}\n\n_Sent via DESIBOY Meter Reading Tool_`;
+
+      if (imgContainerRef.current) {
+        const canvas = await html2canvas(imgContainerRef.current, {
+          useCORS: true,
+          allowTaint: true,
+          scale: 2,
+          backgroundColor: "#111",
+          logging: false,
+        });
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/jpeg", 0.92)
+        );
+        if (blob) {
+          const filename = `DESIBOY_${vendor}_${activeTab.toUpperCase()}_${Date.now()}.jpg`;
+          const file = new File([blob], filename, { type: "image/jpeg" });
+          if (navigator.canShare?.({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: `DESIBOY — ${vendor} Meter Reading`,
+              text: textMsg,
+            });
+            setWhatsappSharing(false);
+            return;
+          }
+        }
+      }
+      const waUrl = `https://wa.me/?text=${encodeURIComponent(textMsg)}`;
+      window.open(waUrl, "_blank", "noopener,noreferrer");
+    } catch {
+      /* user cancelled — ignore */
+    }
+    setWhatsappSharing(false);
+  };
+
   const overlayStyle = (pos: { x: number; y: number }, fontSize: number) => ({
     top: `calc(50% + ${pos.y}px)`,
     left: `calc(50% + ${pos.x}px)`,
@@ -379,20 +421,39 @@ export default function MeterReading() {
                 )}
               </div>
 
-              <button
-                onClick={handleSaveToGallery}
-                disabled={savingImg || (!kwhReading && !mdReading)}
-                className="w-full mt-2.5 py-2.5 rounded-xl text-white text-sm font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-40"
-                style={{ background: "linear-gradient(135deg,#138808,#0d6b06)", boxShadow: "0 3px 12px rgba(19,136,8,0.35)" }}
-              >
-                {savingImg ? (
-                  <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</>
-                ) : navigator.canShare ? (
-                  <><Share2 className="w-4 h-4" /> Share / Gallery mein Save Karein</>
-                ) : (
-                  <><Download className="w-4 h-4" /> Image Download Karein</>
-                )}
-              </button>
+              <div className="flex gap-2 mt-2.5">
+                <button
+                  onClick={handleSaveToGallery}
+                  disabled={savingImg || whatsappSharing || (!kwhReading && !mdReading)}
+                  className="flex-1 py-2.5 rounded-xl text-white text-sm font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-40"
+                  style={{ background: "linear-gradient(135deg,#138808,#0d6b06)", boxShadow: "0 3px 12px rgba(19,136,8,0.35)" }}
+                >
+                  {savingImg ? (
+                    <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</>
+                  ) : (
+                    <><Download className="w-4 h-4" /> Gallery</>
+                  )}
+                </button>
+
+                <button
+                  onClick={handleWhatsAppShare}
+                  disabled={whatsappSharing || savingImg || (!kwhReading && !mdReading)}
+                  className="flex-1 py-2.5 rounded-xl text-white text-sm font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-40"
+                  style={{ background: "linear-gradient(135deg,#25D366,#128C7E)", boxShadow: "0 3px 12px rgba(37,211,102,0.4)" }}
+                >
+                  {whatsappSharing ? (
+                    <><Loader2 className="w-4 h-4 animate-spin" /> Sharing...</>
+                  ) : (
+                    <>
+                      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-white shrink-0" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/>
+                        <path d="M12 0C5.373 0 0 5.373 0 12c0 2.123.554 4.118 1.529 5.85L.057 23.272c-.073.27.007.556.209.737.149.133.34.2.534.2a.77.77 0 0 0 .218-.032l5.584-1.503A11.934 11.934 0 0 0 12 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.818a9.785 9.785 0 0 1-4.988-1.363l-.357-.214-3.316.893.877-3.224-.233-.371A9.755 9.755 0 0 1 2.182 12C2.182 6.578 6.578 2.182 12 2.182S21.818 6.578 21.818 12 17.422 21.818 12 21.818z"/>
+                      </svg>
+                      WhatsApp
+                    </>
+                  )}
+                </button>
+              </div>
             </>
           ) : (
             <div className="rounded-2xl border border-border flex items-center justify-center py-16 bg-white">
