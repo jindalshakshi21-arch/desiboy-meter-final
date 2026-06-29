@@ -4,6 +4,7 @@ import { LogOut, X, Menu, ClipboardList, ChevronRight } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useReadings } from "@/context/ReadingsContext";
 import TirangaLogo from "@/components/TirangaLogo";
+import WarningBanner from "@/components/WarningBanner";
 
 const VENDORS = [
   "HPL",
@@ -45,6 +46,9 @@ export default function VendorSelection() {
 
   return (
     <div className="app-container" style={{ background: "#f9f5f0" }}>
+
+      {/* Warning Banner */}
+      <WarningBanner />
 
       {/* Saffron Header */}
       <header

@@ -1,6 +1,7 @@
 import { useLocation } from "wouter";
 import { ChevronLeft, Trash2, ClipboardList } from "lucide-react";
 import { useReadings } from "@/context/ReadingsContext";
+import WarningBanner from "@/components/WarningBanner";
 
 function formatDate(iso: string) {
   const d = new Date(iso);
@@ -14,6 +15,7 @@ export default function ReadingHistory() {
 
   return (
     <div className="app-container flex flex-col min-h-dvh">
+      <WarningBanner />
       <header className="flex items-center justify-between px-4 py-3 border-b border-border bg-white sticky top-0 z-10">
         <button onClick={() => navigate("/")} className="flex items-center gap-1 text-primary text-sm font-semibold">
           <ChevronLeft className="w-4 h-4" /> DESIBOY

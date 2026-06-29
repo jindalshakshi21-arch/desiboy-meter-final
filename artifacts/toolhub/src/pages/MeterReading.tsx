@@ -3,6 +3,7 @@ import { useParams, useLocation } from "wouter";
 import { ChevronLeft, ChevronRight, RotateCcw, Save, CheckCircle, Download, Share2, Loader2, MessageCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useReadings } from "@/context/ReadingsContext";
+import WarningBanner from "@/components/WarningBanner";
 import html2canvas from "html2canvas";
 
 type TabType = "kwh" | "md";
@@ -330,6 +331,7 @@ export default function MeterReading() {
 
   return (
     <div className="app-container flex flex-col">
+      <WarningBanner />
       <header
         className="flex items-center justify-between px-4 py-3 sticky top-0 z-10"
         style={{ background: "linear-gradient(135deg,#FF9933 0%,#e8831a 100%)" }}
