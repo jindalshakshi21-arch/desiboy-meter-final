@@ -16,7 +16,7 @@ router.post("/login", (req, res) => {
   res.json({ ok: true, token });
 });
 
-router.post("/change-credentials", (req, res) => {
+router.post("/change-credentials", async (req, res) => {
   const { token, username, password } = req.body as {
     token?: string;
     username?: string;
@@ -34,8 +34,12 @@ router.post("/change-credentials", (req, res) => {
     res.status(400).json({ ok: false, error: "Password kam se kam 6 characters ka hona chahiye." });
     return;
   }
-  const newVersion = authStore.updateCredentials(username, password);
-  res.json({ ok: true, version: newVersion, message: "Credentials update ho gaye. Sabhi users logout ho jayenge." });
+  try {
+    const newVersion = await authStore.updateCredentials(username, password);
+    res.json({ ok: true, version: newVersion, message: "Credentials update ho gaye. Sabhi users logout ho jayenge." });
+  } catch {
+    res.status(500).json({ ok: false, error: "Database error. Thodi der baad try karein." });
+  }
 });
 
 export default router;
