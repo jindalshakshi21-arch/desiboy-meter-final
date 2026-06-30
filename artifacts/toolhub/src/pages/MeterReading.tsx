@@ -411,13 +411,13 @@ export default function MeterReading() {
                 />
 
                 {kwhReading && activeTab === "kwh" && (
-                  <div className="absolute pointer-events-none" style={overlayStyle(kwhPos, kwhFontSize)}>
+                  <div className="absolute pointer-events-none" style={overlayStyle(kwhPos, showKwhUnit ? Math.round(kwhFontSize * 0.30) : kwhFontSize)}>
                     {kwhReading}{showKwhUnit ? " kWh" : ""}
                   </div>
                 )}
 
                 {mdReading && activeTab === "md" && (
-                  <div className="absolute pointer-events-none" style={overlayStyle(mdPos, mdFontSize)}>
+                  <div className="absolute pointer-events-none" style={overlayStyle(mdPos, showMdUnit ? Math.round(mdFontSize * 0.30) : mdFontSize)}>
                     {mdReading}{showMdUnit ? " kW" : ""}
                   </div>
                 )}

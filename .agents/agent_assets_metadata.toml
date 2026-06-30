@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "DeeW3GUwb7Akdi9ghgnbB"
+uri = "file://desiboy-meter-tool.tar.gz"
+type = "unspecified"
+title = "DESIBOY Meter Tool — Complete Source Code"
