@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useParams, useLocation } from "wouter";
-import { ChevronLeft, ChevronRight, RotateCcw, Save, CheckCircle, Download, Share2, Loader2, MessageCircle } from "lucide-react";
+import { ChevronLeft, ChevronRight, RotateCcw, Save, CheckCircle, Download, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useReadings } from "@/context/ReadingsContext";
 import WarningBanner from "@/components/WarningBanner";
@@ -8,6 +8,7 @@ import html2canvas from "html2canvas";
 
 type TabType = "kwh" | "md";
 type PanelType = "filters" | "adjustments";
+type ActiveElement = "number" | "unit";
 
 interface FilterState {
   contrast: number;
@@ -107,10 +108,21 @@ export default function MeterReading() {
   const [filters, setFilters] = useState<FilterState>({ ...DEFAULT_FILTERS });
   const [imgIndex, setImgIndex] = useState(0);
 
+  // ── Number overlay (independent per tab) ──
   const [kwhPos, setKwhPos] = useState({ x: 0, y: 0 });
   const [mdPos, setMdPos] = useState({ x: 0, y: 0 });
   const [kwhFontSize, setKwhFontSize] = useState(22);
   const [mdFontSize, setMdFontSize] = useState(22);
+
+  // ── Unit label overlay (completely independent) ──
+  const [kwhUnitPos, setKwhUnitPos] = useState({ x: 40, y: 20 });
+  const [mdUnitPos, setMdUnitPos] = useState({ x: 40, y: 20 });
+  const [kwhUnitSize, setKwhUnitSize] = useState(14);
+  const [mdUnitSize, setMdUnitSize] = useState(14);
+
+  // ── Which element drag/pinch controls ──
+  const [activeElement, setActiveElement] = useState<ActiveElement>("number");
+
   const [textColor, setTextColor] = useState("#000000");
   const [textOpacity, setTextOpacity] = useState(100);
   const [showKwhUnit, setShowKwhUnit] = useState(false);
@@ -125,6 +137,7 @@ export default function MeterReading() {
   const activeImages = vendorConfig?.[activeTab] ?? [];
   const currentImage = activeImages[imgIndex] ?? null;
 
+  // ── Number element getters ──
   const activeReading = activeTab === "kwh" ? kwhReading : mdReading;
   const activePos = activeTab === "kwh" ? kwhPos : mdPos;
   const activeFontSize = activeTab === "kwh" ? kwhFontSize : mdFontSize;
@@ -132,6 +145,24 @@ export default function MeterReading() {
   const setActiveFontSize = activeTab === "kwh" ? setKwhFontSize : setMdFontSize;
   const showUnit = activeTab === "kwh" ? showKwhUnit : showMdUnit;
   const setShowUnit = activeTab === "kwh" ? setShowKwhUnit : setShowMdUnit;
+
+  // ── Unit label element getters ──
+  const activeUnitPos = activeTab === "kwh" ? kwhUnitPos : mdUnitPos;
+  const activeUnitSize = activeTab === "kwh" ? kwhUnitSize : mdUnitSize;
+  const setActiveUnitPos = activeTab === "kwh" ? setKwhUnitPos : setMdUnitPos;
+  const setActiveUnitSize = activeTab === "kwh" ? setKwhUnitSize : setMdUnitSize;
+
+  // ── Currently controlled element (for d-pad / slider) ──
+  const ctrlPos = activeElement === "number" ? activePos : activeUnitPos;
+  const ctrlFontSize = activeElement === "number" ? activeFontSize : activeUnitSize;
+  const setCtrlPos = activeElement === "number" ? setActivePos : setActiveUnitPos;
+  const setCtrlFontSize = activeElement === "number" ? setActiveFontSize : setActiveUnitSize;
+  const ctrlFontMax = activeElement === "number" ? 72 : 100;
+
+  // When unit is turned OFF, reset mode to "number"
+  useEffect(() => {
+    if (!showUnit) setActiveElement("number");
+  }, [showUnit]);
 
   const handleTabChange = (tab: TabType) => {
     setActiveTab(tab);
@@ -158,7 +189,7 @@ export default function MeterReading() {
 
   const move = (dir: "up" | "down" | "left" | "right") => {
     const step = 8;
-    setActivePos((prev) => ({
+    setCtrlPos((prev) => ({
       x: prev.x + (dir === "left" ? -step : dir === "right" ? step : 0),
       y: prev.y + (dir === "up" ? -step : dir === "down" ? step : 0),
     }));
@@ -169,8 +200,13 @@ export default function MeterReading() {
     if (!el) return;
 
     const onTouchStart = (e: TouchEvent) => {
-      const pos = activeTab === "kwh" ? kwhPos : mdPos;
-      const fs = activeTab === "kwh" ? kwhFontSize : mdFontSize;
+      const pos = activeElement === "number"
+        ? (activeTab === "kwh" ? kwhPos : mdPos)
+        : (activeTab === "kwh" ? kwhUnitPos : mdUnitPos);
+      const fs = activeElement === "number"
+        ? (activeTab === "kwh" ? kwhFontSize : mdFontSize)
+        : (activeTab === "kwh" ? kwhUnitSize : mdUnitSize);
+
       if (e.touches.length === 1) {
         touchRef.current = {
           startX: e.touches[0].clientX, startY: e.touches[0].clientY,
@@ -192,15 +228,25 @@ export default function MeterReading() {
     const onTouchMove = (e: TouchEvent) => {
       e.preventDefault();
       if (!touchRef.current) return;
+      const sizeMax = activeElement === "number" ? 72 : 100;
+
       if (e.touches.length === 1 && touchRef.current.startDist === null) {
         const dx = e.touches[0].clientX - touchRef.current.startX;
         const dy = e.touches[0].clientY - touchRef.current.startY;
         const newPos = { x: touchRef.current.startPosX + Math.round(dx), y: touchRef.current.startPosY + Math.round(dy) };
-        if (activeTab === "kwh") setKwhPos(newPos); else setMdPos(newPos);
+        if (activeElement === "number") {
+          if (activeTab === "kwh") setKwhPos(newPos); else setMdPos(newPos);
+        } else {
+          if (activeTab === "kwh") setKwhUnitPos(newPos); else setMdUnitPos(newPos);
+        }
       } else if (e.touches.length === 2 && touchRef.current.startDist !== null && touchRef.current.startFontSize !== null) {
         const dist = Math.hypot(e.touches[1].clientX - e.touches[0].clientX, e.touches[1].clientY - e.touches[0].clientY);
-        const newSize = Math.min(72, Math.max(10, Math.round(touchRef.current.startFontSize * dist / touchRef.current.startDist)));
-        if (activeTab === "kwh") setKwhFontSize(newSize); else setMdFontSize(newSize);
+        const newSize = Math.min(sizeMax, Math.max(10, Math.round(touchRef.current.startFontSize * dist / touchRef.current.startDist)));
+        if (activeElement === "number") {
+          if (activeTab === "kwh") setKwhFontSize(newSize); else setMdFontSize(newSize);
+        } else {
+          if (activeTab === "kwh") setKwhUnitSize(newSize); else setMdUnitSize(newSize);
+        }
       }
     };
 
@@ -214,7 +260,7 @@ export default function MeterReading() {
       el.removeEventListener("touchmove", onTouchMove);
       el.removeEventListener("touchend", onTouchEnd);
     };
-  }, [activeTab, kwhPos, mdPos, kwhFontSize, mdFontSize]);
+  }, [activeTab, activeElement, kwhPos, mdPos, kwhFontSize, mdFontSize, kwhUnitPos, mdUnitPos, kwhUnitSize, mdUnitSize]);
 
   const { saveReading } = useReadings();
   const [saved, setSaved] = useState(false);
@@ -222,7 +268,10 @@ export default function MeterReading() {
   const resetAdjustments = () => {
     setKwhPos({ x: 0, y: 0 }); setMdPos({ x: 0, y: 0 });
     setKwhFontSize(22); setMdFontSize(22);
+    setKwhUnitPos({ x: 40, y: 20 }); setMdUnitPos({ x: 40, y: 20 });
+    setKwhUnitSize(14); setMdUnitSize(14);
     setTextColor("#000000"); setTextOpacity(100);
+    setActiveElement("number");
   };
 
   const handleSave = () => {
@@ -238,77 +287,43 @@ export default function MeterReading() {
     try {
       const canvas = await html2canvas(imgContainerRef.current, {
         useCORS: true,
-        allowTaint: true,
         scale: 2,
-        backgroundColor: "#111",
-        logging: false,
+        backgroundColor: null,
       });
-
-      const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, "image/jpeg", 0.95)
-      );
-      if (!blob) return;
-
-      const filename = `DESIBOY_${vendor}_${activeTab.toUpperCase()}_${Date.now()}.jpg`;
-      const file = new File([blob], filename, { type: "image/jpeg" });
-
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: `DESIBOY — ${vendor} Reading` });
-      } else {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      }
-    } catch {
-      /* user cancelled share — ignore */
+      const link = document.createElement("a");
+      link.download = `${vendor}_${activeTab}_${Date.now()}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    } catch (err) {
+      console.error("Save failed", err);
     }
     setSavingImg(false);
   };
 
   const handleWhatsAppShare = async () => {
+    if (!imgContainerRef.current) return;
     setWhatsappSharing(true);
     try {
-      const today = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-      const kwhLine = kwhReading ? `📊 kWh Reading: *${kwhReading}${showKwhUnit ? " kWh" : ""}*` : "";
-      const mdLine = mdReading ? `⚡ MD Reading: *${mdReading}${showMdUnit ? " kW" : ""}*` : "";
-      const textMsg = `🇮🇳 *DESIBOY Meter Reading*\n\n🏭 Vendor: *${vendor}*\n📅 Date: ${today}\n${kwhLine}${kwhLine && mdLine ? "\n" : ""}${mdLine}\n\n_Sent via DESIBOY Meter Reading Tool_`;
-
-      if (imgContainerRef.current) {
-        const canvas = await html2canvas(imgContainerRef.current, {
-          useCORS: true,
-          allowTaint: true,
-          scale: 2,
-          backgroundColor: "#111",
-          logging: false,
-        });
-        const blob = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob(resolve, "image/jpeg", 0.92)
-        );
-        if (blob) {
-          const filename = `DESIBOY_${vendor}_${activeTab.toUpperCase()}_${Date.now()}.jpg`;
-          const file = new File([blob], filename, { type: "image/jpeg" });
-          if (navigator.canShare?.({ files: [file] })) {
-            await navigator.share({
-              files: [file],
-              title: `DESIBOY — ${vendor} Meter Reading`,
-              text: textMsg,
-            });
-            setWhatsappSharing(false);
-            return;
-          }
+      const canvas = await html2canvas(imgContainerRef.current, {
+        useCORS: true,
+        scale: 2,
+        backgroundColor: null,
+      });
+      canvas.toBlob(async (blob) => {
+        if (!blob) { setWhatsappSharing(false); return; }
+        const file = new File([blob], `meter_${activeTab}.png`, { type: "image/png" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: `${vendor} Meter Reading` });
+        } else {
+          const reading = activeTab === "kwh" ? kwhReading : mdReading;
+          const unit = activeTab === "kwh" ? "kWh" : "kW";
+          window.open(`https://wa.me/?text=${encodeURIComponent(`${vendor} Meter Reading: ${reading} ${unit}`)}`, "_blank");
         }
-      }
-      const waUrl = `https://wa.me/?text=${encodeURIComponent(textMsg)}`;
-      window.open(waUrl, "_blank", "noopener,noreferrer");
+        setWhatsappSharing(false);
+      }, "image/png");
     } catch {
-      /* user cancelled — ignore */
+      setWhatsappSharing(false);
     }
-    setWhatsappSharing(false);
   };
 
   const overlayStyle = (pos: { x: number; y: number }, fontSize: number) => ({
@@ -364,6 +379,7 @@ export default function MeterReading() {
       </div>
 
       <div className="flex-1 overflow-y-auto pb-6">
+        {/* Reading input + unit toggle */}
         <div className="flex items-center gap-2 px-4 py-3 border-b border-border bg-white">
           <label className="text-sm font-medium text-foreground whitespace-nowrap shrink-0">
             {activeTab === "kwh" ? "kWh" : "MD"}:
@@ -388,15 +404,46 @@ export default function MeterReading() {
 
         <p className="mx-4 mt-1.5 mb-0 text-[11px] text-muted-foreground">
           💡 <strong>{activeTab === "kwh" ? "kWh" : "kW"} button</strong>{" "}
-          {showUnit ? "ON — unit label number ke baad likha jayega" : "OFF — sirf number dikhega"}
+          {showUnit
+            ? "ON — unit label alag drag/pinch se control hoga"
+            : "OFF — sirf number dikhega"}
         </p>
 
         <div className="mx-4 my-2">
           {currentImage ? (
             <>
+              {/* Element mode selector — shown only when unit is ON */}
+              {showUnit && (
+                <div className="flex gap-2 mb-2">
+                  <button
+                    onClick={() => setActiveElement("number")}
+                    className="flex-1 py-1.5 text-xs font-bold rounded-lg border transition-all"
+                    style={activeElement === "number"
+                      ? { background: "#FF9933", color: "#fff", borderColor: "#FF9933" }
+                      : { background: "#fff", color: "#888", borderColor: "#e0e0e0" }}
+                  >
+                    📊 Number Control
+                  </button>
+                  <button
+                    onClick={() => setActiveElement("unit")}
+                    className="flex-1 py-1.5 text-xs font-bold rounded-lg border transition-all"
+                    style={activeElement === "unit"
+                      ? { background: "#138808", color: "#fff", borderColor: "#138808" }
+                      : { background: "#fff", color: "#888", borderColor: "#e0e0e0" }}
+                  >
+                    {activeTab === "kwh" ? "kWh" : "kW"} Label Control
+                  </button>
+                </div>
+              )}
+
               <p className="text-[11px] text-muted-foreground text-center mb-1.5">
-                👆 Image pe drag → text hilega &nbsp;|&nbsp; 🤏 Pinch → size badlega
+                {showUnit
+                  ? activeElement === "number"
+                    ? "👆 Number drag → hilao  |  🤏 Pinch → size badlo"
+                    : `👆 ${activeTab === "kwh" ? "kWh" : "kW"} label drag → hilao  |  🤏 Pinch → size badlo`
+                  : "👆 Image pe drag → text hilega  |  🤏 Pinch → size badlega"}
               </p>
+
               <div
                 ref={imgContainerRef}
                 className="relative rounded-2xl overflow-hidden select-none"
@@ -410,15 +457,31 @@ export default function MeterReading() {
                   draggable={false}
                 />
 
+                {/* ── kWh Number overlay ── */}
                 {kwhReading && activeTab === "kwh" && (
-                  <div className="absolute pointer-events-none" style={overlayStyle(kwhPos, showKwhUnit ? Math.round(kwhFontSize * 0.30) : kwhFontSize)}>
-                    {kwhReading}{showKwhUnit ? " kWh" : ""}
+                  <div className="absolute pointer-events-none" style={overlayStyle(kwhPos, kwhFontSize)}>
+                    {kwhReading}
                   </div>
                 )}
 
+                {/* ── kWh Unit label overlay (independent) ── */}
+                {kwhReading && showKwhUnit && activeTab === "kwh" && (
+                  <div className="absolute pointer-events-none" style={overlayStyle(kwhUnitPos, kwhUnitSize)}>
+                    kWh
+                  </div>
+                )}
+
+                {/* ── MD Number overlay ── */}
                 {mdReading && activeTab === "md" && (
-                  <div className="absolute pointer-events-none" style={overlayStyle(mdPos, showMdUnit ? Math.round(mdFontSize * 0.30) : mdFontSize)}>
-                    {mdReading}{showMdUnit ? " kW" : ""}
+                  <div className="absolute pointer-events-none" style={overlayStyle(mdPos, mdFontSize)}>
+                    {mdReading}
+                  </div>
+                )}
+
+                {/* ── MD Unit label overlay (independent) ── */}
+                {mdReading && showMdUnit && activeTab === "md" && (
+                  <div className="absolute pointer-events-none" style={overlayStyle(mdUnitPos, mdUnitSize)}>
+                    kW
                   </div>
                 )}
               </div>
@@ -480,6 +543,7 @@ export default function MeterReading() {
           )}
         </div>
 
+        {/* Panel tabs */}
         <div className="mx-4 mt-2 flex rounded-xl border border-border overflow-hidden">
           {(["filters", "adjustments"] as PanelType[]).map((p) => (
             <button key={p} onClick={() => setActivePanel(p)}
@@ -514,40 +578,80 @@ export default function MeterReading() {
 
         {activePanel === "adjustments" && (
           <div className="mx-4 mt-3 p-4 rounded-xl border border-border bg-white">
+
+            {/* Element selector inside adjustments (shown when unit is ON) */}
+            {showUnit && (
+              <div className="flex gap-2 mb-3">
+                <button
+                  onClick={() => setActiveElement("number")}
+                  className="flex-1 py-1 text-xs font-bold rounded-lg border transition-all"
+                  style={activeElement === "number"
+                    ? { background: "#FF9933", color: "#fff", borderColor: "#FF9933" }
+                    : { background: "#f5f5f5", color: "#888", borderColor: "#e0e0e0" }}
+                >
+                  📊 Number
+                </button>
+                <button
+                  onClick={() => setActiveElement("unit")}
+                  className="flex-1 py-1 text-xs font-bold rounded-lg border transition-all"
+                  style={activeElement === "unit"
+                    ? { background: "#138808", color: "#fff", borderColor: "#138808" }
+                    : { background: "#f5f5f5", color: "#888", borderColor: "#e0e0e0" }}
+                >
+                  {activeTab === "kwh" ? "kWh" : "kW"} Label
+                </button>
+              </div>
+            )}
+
             <p className="text-xs font-bold tracking-widest text-muted-foreground text-center mb-1">
-              POSITION — <span style={{ color: "#FF9933" }}>{activeTab === "kwh" ? "kWh" : "MD"} Overlay</span>
+              POSITION —{" "}
+              <span style={{ color: activeElement === "number" ? "#FF9933" : "#138808" }}>
+                {activeElement === "number"
+                  ? `${activeTab === "kwh" ? "kWh" : "MD"} Number`
+                  : `${activeTab === "kwh" ? "kWh" : "kW"} Label`}
+              </span>
             </p>
             <p className="text-xs text-muted-foreground text-center mb-4">
               Arrow buttons ya image pe drag karein
             </p>
 
             <div className="flex flex-col items-center gap-2">
-              <button onClick={() => move("up")} className="w-12 h-12 rounded-xl text-white flex items-center justify-center text-xl font-bold active:scale-95 transition-all shadow" style={{ background: "#FF9933" }}>↑</button>
+              <button onClick={() => move("up")} className="w-12 h-12 rounded-xl text-white flex items-center justify-center text-xl font-bold active:scale-95 transition-all shadow"
+                style={{ background: activeElement === "number" ? "#FF9933" : "#138808" }}>↑</button>
               <div className="flex gap-2">
-                <button onClick={() => move("left")} className="w-12 h-12 rounded-xl text-white flex items-center justify-center text-xl font-bold active:scale-95 transition-all shadow" style={{ background: "#FF9933" }}>←</button>
-                <button onClick={() => setActivePos({ x: 0, y: 0 })} className="w-12 h-12 rounded-xl bg-muted border border-border text-foreground flex items-center justify-center hover:bg-border transition-all">
+                <button onClick={() => move("left")} className="w-12 h-12 rounded-xl text-white flex items-center justify-center text-xl font-bold active:scale-95 transition-all shadow"
+                  style={{ background: activeElement === "number" ? "#FF9933" : "#138808" }}>←</button>
+                <button
+                  onClick={() => activeElement === "number" ? setActivePos({ x: 0, y: 0 }) : setActiveUnitPos({ x: 40, y: 20 })}
+                  className="w-12 h-12 rounded-xl bg-muted border border-border text-foreground flex items-center justify-center hover:bg-border transition-all">
                   <RotateCcw className="w-4 h-4" />
                 </button>
-                <button onClick={() => move("right")} className="w-12 h-12 rounded-xl text-white flex items-center justify-center text-xl font-bold active:scale-95 transition-all shadow" style={{ background: "#FF9933" }}>→</button>
+                <button onClick={() => move("right")} className="w-12 h-12 rounded-xl text-white flex items-center justify-center text-xl font-bold active:scale-95 transition-all shadow"
+                  style={{ background: activeElement === "number" ? "#FF9933" : "#138808" }}>→</button>
               </div>
-              <button onClick={() => move("down")} className="w-12 h-12 rounded-xl text-white flex items-center justify-center text-xl font-bold active:scale-95 transition-all shadow" style={{ background: "#FF9933" }}>↓</button>
+              <button onClick={() => move("down")} className="w-12 h-12 rounded-xl text-white flex items-center justify-center text-xl font-bold active:scale-95 transition-all shadow"
+                style={{ background: activeElement === "number" ? "#FF9933" : "#138808" }}>↓</button>
             </div>
 
             <div className="mt-5 flex flex-col gap-3">
+              {/* Font size — dynamic for number or unit */}
               <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-foreground w-24 shrink-0">Font Size:</span>
-                <button onClick={() => setActiveFontSize((s) => Math.max(10, s - 2))} className="w-6 h-6 rounded border border-border bg-white text-xs font-bold flex items-center justify-center hover:bg-muted transition-colors shrink-0">-</button>
+                <span className="text-xs font-medium text-foreground w-24 shrink-0">
+                  {activeElement === "number" ? "Number Size:" : "Label Size:"}
+                </span>
+                <button onClick={() => setCtrlFontSize((s) => Math.max(10, s - 2))} className="w-6 h-6 rounded border border-border bg-white text-xs font-bold flex items-center justify-center hover:bg-muted transition-colors shrink-0">-</button>
                 <div className="flex-1">
-                  <input type="range" min={10} max={72} step={1} value={activeFontSize}
-                    onChange={(e) => setActiveFontSize(Number(e.target.value))}
+                  <input type="range" min={10} max={ctrlFontMax} step={1} value={ctrlFontSize}
+                    onChange={(e) => setCtrlFontSize(Number(e.target.value))}
                     className="w-full h-1.5 appearance-none rounded-full cursor-pointer"
-                    style={{ background: `linear-gradient(to right, #FF9933 ${((activeFontSize - 10) / 62) * 100}%, #e5e7eb ${((activeFontSize - 10) / 62) * 100}%)` }}
+                    style={{ background: `linear-gradient(to right, ${activeElement === "number" ? "#FF9933" : "#138808"} ${((ctrlFontSize - 10) / (ctrlFontMax - 10)) * 100}%, #e5e7eb ${((ctrlFontSize - 10) / (ctrlFontMax - 10)) * 100}%)` }}
                   />
                 </div>
-                <button onClick={() => setActiveFontSize((s) => Math.min(72, s + 2))} className="w-6 h-6 rounded border border-border bg-white text-xs font-bold flex items-center justify-center hover:bg-muted transition-colors shrink-0">+</button>
-                <span className="w-10 text-xs text-muted-foreground text-right shrink-0">{activeFontSize}px</span>
+                <button onClick={() => setCtrlFontSize((s) => Math.min(ctrlFontMax, s + 2))} className="w-6 h-6 rounded border border-border bg-white text-xs font-bold flex items-center justify-center hover:bg-muted transition-colors shrink-0">+</button>
+                <span className="w-10 text-xs text-muted-foreground text-right shrink-0">{ctrlFontSize}px</span>
               </div>
 
+              {/* Color — applies to all text */}
               <div className="flex items-center gap-3">
                 <span className="text-xs font-medium text-foreground w-24 shrink-0">Text Color:</span>
                 <input type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)}
@@ -556,6 +660,7 @@ export default function MeterReading() {
                 <button onClick={() => setTextColor("#000000")} className="text-xs text-muted-foreground hover:text-foreground ml-auto">Reset</button>
               </div>
 
+              {/* Opacity — applies to all text */}
               <div className="flex items-center gap-2">
                 <span className="text-xs font-medium text-foreground w-24 shrink-0">Opacity:</span>
                 <div className="flex-1">
